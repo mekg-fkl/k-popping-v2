@@ -1,0 +1,56 @@
+{
+  "keywords": {
+    "comeback": 20,
+    "回归": 20,
+    "debut": 20,
+    "出道": 20,
+    "award": 15,
+    "获奖": 15,
+    "daesang": 18,
+    "大赏": 18,
+    "tour": 15,
+    "concert": 15,
+    "巡演": 15,
+    "演唱会": 15,
+    "renewal": 15,
+    "续约": 15,
+    "disband": 15,
+    "解散": 15,
+    "breaking": 10,
+    "exclusive": 10,
+    "独家": 10
+  },
+  "companies": {
+    "hybe": 10,
+    "sm": 10,
+    "jyp": 10,
+    "yg": 10,
+    "bighit": 10,
+    "ador": 10
+  },
+  "artists": {
+    "bts": 20,
+    "防弹少年团": 20,
+    "blackpink": 20,
+    "seventeen": 20,
+    "stray kids": 20,
+    "twice": 20,
+    "newjeans": 20,
+    "ive": 20,
+    "aespa": 20,
+    "le sserafim": 20,
+    "enhypen": 20
+  },
+  "event_types": {
+    "Comeback": ["comeback", "回归", "teaser", "预告", "mv"],
+    "Award": ["award", "获奖", "daesang", "大赏", "win"],
+    "Tour": ["tour", "concert", "巡演", "演唱会", "world tour"],
+    "Contract": ["renewal", "续约", "contract", "合约", "disband", "解散"],
+    "Debut": ["debut", "出道"]
+  },
+  "penalties": {
+    "actor": -5,
+    "drama": -5,
+    "movie": -5
+  }
+}

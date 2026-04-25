@@ -1,0 +1,23 @@
+FROM n8nio/n8n:latest-debian
+
+USER root
+
+# Disable proxy usage inside container for apt (avoids 127.0.0.1:7897 issues)
+RUN echo 'Acquire::http::Proxy "false"; Acquire::https::Proxy "false";' > /etc/apt/apt.conf.d/00proxy
+
+# Debian Buster has moved to the archive mirror, so switch sources first.
+RUN echo 'deb http://archive.debian.org/debian buster main' > /etc/apt/sources.list && \
+    echo 'deb http://archive.debian.org/debian-security buster/updates main' >> /etc/apt/sources.list && \
+    echo 'deb http://archive.debian.org/debian buster-updates main' >> /etc/apt/sources.list && \
+    echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99disable-check-valid-until && \
+    echo 'APT::Get::AllowUnauthenticated "true"; Acquire::AllowInsecureRepositories "true";' >> /etc/apt/apt.conf.d/99disable-check-valid-until
+
+# Install Python and media/OCR dependencies in the Debian-based n8n image.
+RUN apt-get update -o Acquire::http::Proxy="false" && \
+    apt-get install -y python3 python3-pip python3-venv ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies used by the project
+# Using the Tsinghua mirror for better reliability in CN regions.
+RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel -i https://pypi.tuna.tsinghua.edu.cn/simple && \
+    pip3 install --no-cache-dir requests beautifulsoup4 colorama translators lxml Pillow yt-dlp -i https://pypi.tuna.tsinghua.edu.cn/simple

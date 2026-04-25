@@ -1,0 +1,56 @@
+# Environments
+.env
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Data and logs
+data/
+downloads/
+local_drafts/
+runtime/
+*.log
+*.sqlite
+database.sqlite
+tmp_n8n_database.sqlite
+*.txt
+!requirements.txt
+!README.md
+!README_CN.md
+
+# Trae / Editor
+.trae/
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# macOS
+.DS_Store

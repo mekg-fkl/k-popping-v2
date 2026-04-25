@@ -1,0 +1,145 @@
+{
+  "name": "K-pop News Douyin Script (Enhanced)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 60
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/app/main.py --threshold 6"
+      },
+      "id": "execute-command",
+      "name": "Fetch News (Python)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = JSON.parse($input.all()[0].json.stdout);\n// We expect output.content.text to contain the raw script lines marked with 📜\n// But wait, the Python script returns a single huge string in 'content.text'.\n// To use AI effectively, we need to extract the 'Douyin Script' parts.\n// OR, simpler: We pass the WHOLE text to AI and ask it to \"Rewrite the parts marked with 📜 into a more engaging Douyin style\".\n\nreturn { json: { original_text: output.content.text } };"
+      },
+      "id": "parse-json",
+      "name": "Parse Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": "deepseek-chat",
+        "messages": [
+          {
+            "role": "system",
+            "content": "你是一个拥有百万粉丝的抖音 K-pop 营销号博主。你的风格是：\n1. 语气夸张、情绪饱满（“家人们谁懂啊”、“太离谱了”、“救命”）。\n2. 擅长制造悬念，开头前3秒必须抓住眼球。\n3. 结尾引导互动（“在评论区告诉我你怎么看”）。\n4. 使用大量 Emoji。\n\n任务：\n接收一段 K-pop 新闻汇总文本。请找到其中标记为“📜 抖音文案”的部分，将其改写为上述抖音风格的口播稿。保留其他新闻标题和链接不变。如果原文本中没有抖音文案，则保持原样。"
+          },
+          {
+            "role": "user",
+            "content": "={{ $json.original_text }}"
+          }
+        ]
+      },
+      "id": "ai-rewrite",
+      "name": "AI Rewrite (DeepSeek)",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1,
+      "position": [
+        800,
+        300
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_DEEPSEEK_CREDENTIAL_ID",
+          "name": "DeepSeek Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_FEISHU_WEBHOOK_URL",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n  \"msg_type\": \"text\",\n  \"content\": {\n    \"text\": $json.text // Output from AI\n  }\n}) }}",
+        "options": {}
+      },
+      "id": "feishu-report",
+      "name": "Notify Feishu",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1000,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch News (Python)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch News (Python)": {
+      "main": [
+        [
+          {
+            "node": "Parse Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Output": {
+      "main": [
+        [
+          {
+            "node": "AI Rewrite (DeepSeek)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Rewrite (DeepSeek)": {
+      "main": [
+        [
+          {
+            "node": "Notify Feishu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

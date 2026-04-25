@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  n8n:
+    build: 
+      context: .
+      dockerfile: Dockerfile.n8n
+    container_name: n8n_kpop_bot
+    restart: always
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=Asia/Shanghai
+      - TZ=Asia/Shanghai
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - EDITING_LLM_API_KEY=${EDITING_LLM_API_KEY}
+      - EDITING_LLM_BASE_URL=${EDITING_LLM_BASE_URL}
+      - EDITING_LLM_MODEL=${EDITING_LLM_MODEL}
+      - EDITING_VISION_MODEL=${EDITING_VISION_MODEL}
+      - EDITING_TEXT_MODEL=${EDITING_TEXT_MODEL}
+      - FEISHU_WEBHOOK_URL=${FEISHU_WEBHOOK_URL}
+      - FEISHU_BOT_KEYWORD=${FEISHU_BOT_KEYWORD}
+      - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL}
+      # IMPORTANT: Keep Execute Command available in self-hosted n8n v2
+      - NODES_EXCLUDE=[]
+      # Enable task runners used by newer built-in execution features
+      - N8N_RUNNERS_ENABLED=true
+      - N8N_PERSONALIZATION_ENABLED=true
+    volumes:
+      - n8n_data:/home/node/.n8n
+      # Mount the project directory so n8n can access the Python script
+      # This maps the current directory (host) to /home/node/app (container)
+      - ./:/home/node/app
+    user: root
+    entrypoint: /bin/sh -c "chown -R node:node /home/node/.n8n && su node -c n8n"
+    # command: /bin/sh -c "chown -R node:node /home/node/.n8n && n8n"  <-- Removed command, using entrypoint override
+
+volumes:
+  n8n_data:

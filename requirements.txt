@@ -1,0 +1,7 @@
+requests
+beautifulsoup4
+colorama
+translators
+lxml
+Pillow
+yt-dlp

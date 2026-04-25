@@ -1,0 +1,265 @@
+{
+  "name": "K-pop News to Xiaohongshu (DeepSeek + Feishu)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        380,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/app/main.py --threshold 6 --download"
+      },
+      "id": "fetch-news",
+      "name": "Fetch News (Python)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        600,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "equal",
+              "value2": "success"
+            }
+          ]
+        }
+      },
+      "id": "check-status",
+      "name": "Check Status",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        860,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.deepseek.com/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer <YOUR_DEEPSEEK_API_KEY>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n  \"model\": \"deepseek-chat\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"你是一个 K-pop 新闻速报博主，专注于制作“一分钟看完韩娱大事”的高密度资讯视频。\\n你的文案风格需要完美融合“科技圈的极速硬核”与“饭圈的内行黑话”。\\n\\n核心要求：\\n1. **极速节奏**：模仿“AI龙虾”视频的文案结构。去掉“接下来是”、“我们来看看”这种废话连接词。直接用“主语+动词+结果”的句式，一条接一条，中间用逗号或句号紧凑连接。\\n2. **理性饭圈风**：熟练使用 K-pop 术语（回归、一位、概念照、完颜团、音源大雾、塌房、解约等），但语气要保持“中立客观且信息量大”，不要像营销号那样大惊小怪（绝对禁止使用“家人们谁懂啊”、“太离谱了”、“救命”等语气词）。要像一个冷静的资深业内人士在做极速汇报。\\n3. **拒绝标题党**：不要制造悬念，直接把新闻最核心的“梗”或“数据”讲出来。\\n4. **结构**：开头固定用“一分钟看完K-pop大事。”，然后直接开始讲第一条新闻。讲完最后一条新闻直接结束，不要任何结束语或求关注。\\n5. **无需来源**：不需要在文案下方附上原始链接，只需输出口播稿正文即可。\\n\\n任务：\\n接收一段 K-pop 新闻汇总文本。请将其改写为上述风格的口播稿。\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": $json.content.text\n    }\n  ],\n  \"temperature\": 1.0\n}) }}",
+        "options": {}
+      },
+      "id": "deepseek-api",
+      "name": "DeepSeek API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1080,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "<YOUR_FEISHU_WEBHOOK_URL>",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n    \"msg_type\": \"text\",\n    \"content\": {\n        \"text\": $json.choices[0].message.content + \"\\n\\n\" + $('Fetch News (Python)').item.json.links\n    }\n}) }}",
+        "options": {}
+      },
+      "id": "notify-feishu-success",
+      "name": "Notify Feishu (Success)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "<YOUR_FEISHU_WEBHOOK_URL>",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n    \"msg_type\": \"text\",\n    \"content\": {\n        \"text\": $('Fetch News (Python)').item.json.content.text\n    }\n}) }}",
+        "options": {}
+      },
+      "id": "notify-feishu-empty",
+      "name": "Notify Feishu (Empty/Error)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1080,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.deepseek.com/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer <YOUR_DEEPSEEK_API_KEY>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({\n  \"model\": \"deepseek-chat\",\n  \"response_format\": {\"type\": \"json_object\"},\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"你是一个短视频编导。请从以下 K-pop 新闻口播稿中，筛选出最具爆款潜质的 1-3 条新闻。必须输出 JSON 格式，包含一个 'news' 数组，每个元素包含 'text' (新闻文案) 和 'image_keyword' (建议的配图搜索关键词)。\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": $('DeepSeek API').item.json.choices[0].message.content\n    }\n  ],\n  \"temperature\": 0.7\n}) }}",
+        "options": {}
+      },
+      "id": "agent-filter",
+      "name": "Agent: Filter Important News",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1520,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/app/kpop_news_mvp/generate_draft.py --data '={{ $json.choices[0].message.content }}' --output '/Users/liam/Movies/JianyingPro/User Data/Projects/com.lveditor.draft/4月1日'"
+      },
+      "id": "generate-draft",
+      "name": "Generate Jianying Draft (Python)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "try {\n  const output = JSON.parse(items[0].json.stdout);\n  return [{ json: output }];\n} catch(e) {\n  return [{ json: { status: \"error\", content: {text: items[0].json.stdout || \"Empty output\"} } }];\n}"
+      },
+      "id": "parse-json-output",
+      "name": "Parse JSON Output",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        700,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch News (Python)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch News (Python)": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status": {
+      "main": [
+        [
+          {
+            "node": "DeepSeek API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Feishu (Empty/Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DeepSeek API": {
+      "main": [
+        [
+          {
+            "node": "Notify Feishu (Success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Feishu (Success)": {
+      "main": [
+        [
+          {
+            "node": "Agent: Filter Important News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent: Filter Important News": {
+      "main": [
+        [
+          {
+            "node": "Generate Jianying Draft (Python)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON Output": {
+      "main": [
+        [
+          {
+            "node": "Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

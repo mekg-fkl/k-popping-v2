@@ -1,0 +1,399 @@
+{
+  "name": "K-pop News Douyin Script (V2 Agent Pipeline)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 60
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'python3 /home/node/app/main.py --threshold 6 --output-file /home/node/app/runtime/n8n/' + $execution.id + '_step1_fetch_news.json' }}"
+      },
+      "id": "fetch-news",
+      "name": "Step1: Fetch News (Python)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        420,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const RESULT_MARKER = '__N8N_MAIN_RESULT__';\n\nfunction extractJsonPayload(text) {\n  const raw = String(text || '').trim();\n  if (!raw) return null;\n\n  try {\n    return JSON.parse(raw);\n  } catch (e) {}\n\n  const lines = raw.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);\n  for (let i = lines.length - 1; i >= 0; i--) {\n    const line = lines[i];\n    if (!line.startsWith('{')) continue;\n    try {\n      return JSON.parse(line);\n    } catch (e) {}\n  }\n\n  const startIndexes = [];\n  const endIndexes = [];\n  for (let i = 0; i < raw.length; i++) {\n    if (raw[i] === '{') startIndexes.push(i);\n    if (raw[i] === '}') endIndexes.push(i);\n  }\n\n  for (let s = startIndexes.length - 1; s >= 0; s--) {\n    for (let e = endIndexes.length - 1; e >= 0; e--) {\n      const start = startIndexes[s];\n      const end = endIndexes[e];\n      if (end <= start) continue;\n      const candidate = raw.slice(start, end + 1);\n      try {\n        return JSON.parse(candidate);\n      } catch (err) {}\n    }\n  }\n\n  return null;\n}\n\nfunction extractMarkedPayload(text) {\n  const raw = String(text || '');\n  if (!raw) return null;\n  const markerIndex = raw.lastIndexOf(RESULT_MARKER);\n  if (markerIndex === -1) return null;\n  const markedText = raw.slice(markerIndex + RESULT_MARKER.length).trim();\n  if (!markedText) return null;\n\n  const firstLine = markedText.split(/\\r?\\n/).map(line => line.trim()).find(Boolean);\n  if (firstLine) {\n    try {\n      return JSON.parse(firstLine);\n    } catch (e) {}\n  }\n\n  return extractJsonPayload(markedText);\n}\n\ntry {\n  const stdout = items[0].json.stdout || '';\n  const stderr = items[0].json.stderr || '';\n  const output = extractMarkedPayload(stdout) || extractMarkedPayload(stderr) || extractJsonPayload(stdout) || extractJsonPayload(stderr);\n\n  if (!output) {\n    throw new Error('未找到可解析的 JSON 输出（含标记结果）');\n  }\n\n  return [{ json: output }];\n} catch (e) {\n  return [{\n    json: {\n      status: 'error',\n      msg_type: 'text',\n      content: { text: 'Parse Output 失败: ' + e.message },\n      news_items: [],\n      ranked_items: [],\n      candidate_clips: [],\n      asset_summary: {},\n    }\n  }];\n}"
+      },
+      "id": "parse-output",
+      "name": "Parse Output",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        640,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "equal",
+              "value2": "success"
+            }
+          ]
+        }
+      },
+      "id": "check-status",
+      "name": "Check Status",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        860,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'python3 /home/node/app/script_agent.py --news-data-file /home/node/app/runtime/n8n/' + $execution.id + '_step1_fetch_news.json --output-file /home/node/app/runtime/n8n/' + $execution.id + '_step2_script_agent.json --env-file /home/node/app/.env' }}"
+      },
+      "id": "agent1-script",
+      "name": "Step2: Agent1 Generate Script",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "function extractJsonPayload(text) {\n  const raw = String(text || '').trim();\n  if (!raw) return null;\n  try {\n    return JSON.parse(raw);\n  } catch (e) {}\n  const startIndexes = [];\n  const endIndexes = [];\n  for (let i = 0; i < raw.length; i++) {\n    if (raw[i] === '{') startIndexes.push(i);\n    if (raw[i] === '}') endIndexes.push(i);\n  }\n  for (let s = startIndexes.length - 1; s >= 0; s--) {\n    for (let e = endIndexes.length - 1; e >= 0; e--) {\n      const start = startIndexes[s];\n      const end = endIndexes[e];\n      if (end <= start) continue;\n      try {\n        return JSON.parse(raw.slice(start, end + 1));\n      } catch (err) {}\n    }\n  }\n  return null;\n}\n\ntry {\n  const stdout = items[0].json.stdout || '';\n  const stderr = items[0].json.stderr || '';\n  const output = extractJsonPayload(stdout) || extractJsonPayload(stderr) || items[0].json;\n  const rewritePayload = output.rewrite_payload || output;\n  if (!rewritePayload || typeof rewritePayload !== 'object') throw new Error('文案草稿不是有效对象');\n  if (!Array.isArray(rewritePayload.selected_news)) rewritePayload.selected_news = [];\n  if (!Array.isArray(rewritePayload.asset_needs)) rewritePayload.asset_needs = [];\n  return [{ json: { status: 'success', agent_mode: output.agent_mode || 'unknown', model_used: output.model_used || '', warnings: Array.isArray(output.warnings) ? output.warnings : [], rewrite_payload: rewritePayload } }];\n} catch (e) {\n  return [{\n    json: {\n      status: 'error',\n      agent_mode: 'parse_error',\n      model_used: '',\n      warnings: [],\n      rewrite_payload: { voiceover_script: '', headline_hook: '', selected_news: [], asset_needs: [] },\n      parse_error: e.message,\n      raw_stdout: items[0].json.stdout || '',\n      raw_stderr: items[0].json.stderr || '',\n    }\n  }];\n}"
+      },
+      "id": "parse-agent1-script",
+      "name": "Parse Agent1 Script",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'python3 /home/node/app/collect_materials.py --rewrite-file /home/node/app/runtime/n8n/' + $execution.id + '_step2_script_agent.json --news-data-file /home/node/app/runtime/n8n/' + $execution.id + '_step1_fetch_news.json --output-file /home/node/app/runtime/n8n/' + $execution.id + '_step3_collect_materials.json --download-dir /home/node/app/downloads --max-items 3' }}"
+      },
+      "id": "collect-materials",
+      "name": "Step3: Collect Global Materials",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "function extractJsonPayload(text) {\n  const raw = String(text || '').trim();\n  if (!raw) return null;\n  try {\n    return JSON.parse(raw);\n  } catch (e) {}\n  const startIndexes = [];\n  const endIndexes = [];\n  for (let i = 0; i < raw.length; i++) {\n    if (raw[i] === '{') startIndexes.push(i);\n    if (raw[i] === '}') endIndexes.push(i);\n  }\n  for (let s = startIndexes.length - 1; s >= 0; s--) {\n    for (let e = endIndexes.length - 1; e >= 0; e--) {\n      const start = startIndexes[s];\n      const end = endIndexes[e];\n      if (end <= start) continue;\n      try {\n        return JSON.parse(raw.slice(start, end + 1));\n      } catch (err) {}\n    }\n  }\n  return null;\n}\n\ntry {\n  const output = extractJsonPayload(items[0].json.stdout || '') || extractJsonPayload(items[0].json.stderr || '');\n  if (!output) throw new Error('未找到可解析的 JSON 输出');\n  return [{ json: output }];\n} catch (e) {\n  return [{\n    json: {\n      status: 'error',\n      selected_news_count: 0,\n      collected_news: [],\n      candidate_clips: [],\n      asset_summary: {},\n      warnings: ['Material parse failed: ' + e.message],\n    }\n  }];\n}"
+      },
+      "id": "parse-material-collection",
+      "name": "Parse Material Collection",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'python3 /home/node/app/editing_agent.py --rewrite-file /home/node/app/runtime/n8n/' + $execution.id + '_step2_script_agent.json --materials-file /home/node/app/runtime/n8n/' + $execution.id + '_step3_collect_materials.json --output-file /home/node/app/runtime/n8n/' + $execution.id + '_step4_editing_agent.json --seeds /home/node/app/data/viral_video_seeds.json --memory /home/node/app/data/viral_style_memory.json --env-file /home/node/app/.env --max-samples 6' }}"
+      },
+      "id": "editing-agent",
+      "name": "Step4: Viral Editing Agent",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1960,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "function extractJsonPayload(text) {\n  const raw = String(text || '').trim();\n  if (!raw) return null;\n  try {\n    return JSON.parse(raw);\n  } catch (e) {}\n  const startIndexes = [];\n  const endIndexes = [];\n  for (let i = 0; i < raw.length; i++) {\n    if (raw[i] === '{') startIndexes.push(i);\n    if (raw[i] === '}') endIndexes.push(i);\n  }\n  for (let s = startIndexes.length - 1; s >= 0; s--) {\n    for (let e = endIndexes.length - 1; e >= 0; e--) {\n      const start = startIndexes[s];\n      const end = endIndexes[e];\n      if (end <= start) continue;\n      try {\n        return JSON.parse(raw.slice(start, end + 1));\n      } catch (err) {}\n    }\n  }\n  return null;\n}\n\ntry {\n  const output = extractJsonPayload(items[0].json.stdout || '') || extractJsonPayload(items[0].json.stderr || '');\n  if (!output) throw new Error('未找到可解析的 JSON 输出');\n  if (!output.draft || !Array.isArray(output.draft.segments)) {\n    throw new Error('编辑 Agent 未返回有效 draft');\n  }\n  return [{ json: output }];\n} catch (e) {\n  return [{\n    json: {\n      status: 'error',\n      agent_mode: 'parse_error',\n      draft: {\n        draft_title: 'KPOP_News_Auto_Edit',\n        cover_text: '编辑 Agent 解析失败',\n        subtitle_style: {},\n        transition_style: {},\n        audio_strategy: {},\n        segments: [],\n      },\n      warnings: ['Editing agent parse failed: ' + e.message],\n    }\n  }];\n}"
+      },
+      "id": "parse-editing-agent",
+      "name": "Parse Editing Agent",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2180,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'python3 /home/node/app/generate_draft.py --data-file /home/node/app/runtime/n8n/' + $execution.id + '_step4_editing_agent.json --output-file /home/node/app/runtime/n8n/' + $execution.id + '_step5_generate_draft.json --output /home/node/app/local_drafts' }}"
+      },
+      "id": "generate-draft",
+      "name": "Generate Jianying Draft (Python)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "function extractJsonPayload(text) {\n  const raw = String(text || '').trim();\n  if (!raw) return null;\n  try {\n    return JSON.parse(raw);\n  } catch (e) {}\n  const start = raw.indexOf('{');\n  const end = raw.lastIndexOf('}');\n  if (start !== -1 && end > start) {\n    try {\n      return JSON.parse(raw.slice(start, end + 1));\n    } catch (err) {}\n  }\n  return null;\n}\n\ntry {\n  const output = extractJsonPayload(items[0].json.stdout || '') || extractJsonPayload(items[0].json.stderr || '');\n  if (!output) throw new Error('未找到可解析的 JSON 输出');\n  return [{ json: output }];\n} catch (e) {\n  return [{ json: { status: 'error', draft_path: '', draft_name: '', segment_count: 0, warnings: ['Draft parse failed: ' + e.message] } }];\n}"
+      },
+      "id": "parse-draft-output",
+      "name": "Parse Draft Output",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2620,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'python3 /home/node/app/render_video.py --data-file /home/node/app/runtime/n8n/' + $execution.id + '_step4_editing_agent.json --output-file /home/node/app/local_drafts/' + $execution.id + '_output.mp4' }}"
+      },
+      "id": "render-video",
+      "name": "Step5: Render Video (Python)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2620,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "function extractJsonPayload(text) {\n  const raw = String(text || '').trim();\n  if (!raw) return null;\n  try {\n    return JSON.parse(raw);\n  } catch (e) {}\n  const start = raw.indexOf('{');\n  const end = raw.lastIndexOf('}');\n  if (start !== -1 && end > start) {\n    try {\n      return JSON.parse(raw.slice(start, end + 1));\n    } catch (err) {}\n  }\n  return null;\n}\n\ntry {\n  const draftOutput = $('Parse Draft Output').first()?.json || {};\n  const renderOutput = extractJsonPayload(items[0].json.stdout || '') || extractJsonPayload(items[0].json.stderr || '');\n  \n  const finalOutput = { ...draftOutput };\n  if (renderOutput && renderOutput.status === 'success') {\n    finalOutput.video_path = renderOutput.video_path;\n  } else {\n    finalOutput.video_path = '渲染失败或未生成';\n    if (renderOutput && renderOutput.error) {\n      finalOutput.warnings = (finalOutput.warnings || []).concat('渲染错误: ' + renderOutput.error);\n    }\n  }\n  return [{ json: finalOutput }];\n} catch (e) {\n  return [{ json: { status: 'error', video_path: '解析错误: ' + e.message } }];\n}"
+      },
+      "id": "parse-render-output",
+      "name": "Parse Render Output",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2840,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.FEISHU_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => {\n  let feishuKeyword = 'Kpop';\n  try { feishuKeyword = String($env.FEISHU_BOT_KEYWORD || 'Kpop').trim(); } catch(e) {}\n  if (feishuKeyword.includes('not accessible') || feishuKeyword.includes('ERROR')) feishuKeyword = 'Kpop';\n  let scriptAgent = {};\n  try { scriptAgent = $('Parse Agent1 Script').first()?.json || {}; } catch(e) {}\n  const rewrite = scriptAgent.rewrite_payload || {};\n  let actualNews = [];\n  try { actualNews = Array.isArray($json.actual_news) ? $json.actual_news : []; } catch(e) {}\n  const selectedNews = Array.isArray(rewrite.selected_news) ? rewrite.selected_news : [];\n  const finalNews = actualNews.length ? actualNews : selectedNews;\n  const newsLines = finalNews.length\n    ? finalNews.map((item, index) => {\n        if (typeof item === 'string') return `${index + 1}. ${item}`;\n        const title = item?.title || item?.headline || `新闻${index + 1}`;\n        const link = item?.link || item?.url || '无链接';\n        const newsId = item?.news_id ? ` [${item.news_id}]` : '';\n        return `${index + 1}. ${title}${newsId}\\n   ${link}`;\n      })\n    : ['无'];\n  let draftPath = '无';\n  try { draftPath = $json.draft_path || '无'; } catch(e) {}\n  let videoPath = '无';\n  try { videoPath = $json.video_path || '无'; } catch(e) {}\n  return {\n    msg_type: 'text',\n    content: {\n      text: [\n        `【${feishuKeyword} 自动视频工作流】`,\n        '最终入稿新闻:',\n        ...newsLines,\n        `草稿路径: ${draftPath}`,\n        `视频路径: ${videoPath}`\n      ].join('\\n')\n    }\n  };\n})() }}"
+      },
+      "id": "notify-feishu-success",
+      "name": "Step6: Notify Feishu (Success)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        3060,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.FEISHU_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => {\n  let feishuKeyword = 'Kpop';\n  try { feishuKeyword = String($env.FEISHU_BOT_KEYWORD || 'Kpop').trim(); } catch(e) {}\n  if (feishuKeyword.includes('not accessible') || feishuKeyword.includes('ERROR')) feishuKeyword = 'Kpop';\n  let parseOutput = {};\n  try { parseOutput = $('Parse Output').first()?.json || {}; } catch(e) {}\n  const reason = parseOutput.status === 'no_data' ? '无可用新闻' : (parseOutput.status === 'no_new_data' ? '新闻已被历史去重过滤' : (parseOutput.parse_error || '执行异常或解析失败'));\n  return {\n    msg_type: 'text',\n    content: {\n      text: [\n        `【${feishuKeyword} 自动视频工作流】`,\n        `异常原因：${reason}`,\n        '',\n        '本轮未进入 Agent1 文案、素材抓取、剪辑 Agent 与草稿生成阶段。'\n      ].join('\\n')\n    }\n  };\n})() }}"
+      },
+      "id": "notify-feishu-fallback",
+      "name": "Notify Feishu (Fallback)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1080,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Step1: Fetch News (Python)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step1: Fetch News (Python)": {
+      "main": [
+        [
+          {
+            "node": "Parse Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Output": {
+      "main": [
+        [
+          {
+            "node": "Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status": {
+      "main": [
+        [
+          {
+            "node": "Step2: Agent1 Generate Script",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Feishu (Fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step2: Agent1 Generate Script": {
+      "main": [
+        [
+          {
+            "node": "Parse Agent1 Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Agent1 Script": {
+      "main": [
+        [
+          {
+            "node": "Step3: Collect Global Materials",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step3: Collect Global Materials": {
+      "main": [
+        [
+          {
+            "node": "Parse Material Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Material Collection": {
+      "main": [
+        [
+          {
+            "node": "Step4: Viral Editing Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step4: Viral Editing Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Editing Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Editing Agent": {
+      "main": [
+        [
+          {
+            "node": "Generate Jianying Draft (Python)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Jianying Draft (Python)": {
+      "main": [
+        [
+          {
+            "node": "Parse Draft Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Draft Output": {
+      "main": [
+        [
+          {
+            "node": "Step5: Render Video (Python)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step5: Render Video (Python)": {
+      "main": [
+        [
+          {
+            "node": "Parse Render Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Render Output": {
+      "main": [
+        [
+          {
+            "node": "Step6: Notify Feishu (Success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
